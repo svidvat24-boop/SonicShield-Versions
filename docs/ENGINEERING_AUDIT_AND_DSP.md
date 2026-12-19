@@ -1,0 +1,11 @@
+# SonicShield 2.0 — Engineering Audit & DSP Architecture Notes
+
+## Objective 1 Audit Summary (Pre-Upgrade Bottlenecks Resolved)
+1. **Blocking Java I/O Loop (`AudioPipelineEngine`)**: Replaced single-thread blocking `AudioRecord.read` + `AudioTrack.write` as primary backend with Native C++ AAudio (`libaaudio.so` via `dlopen/dlsym`) running `AAUDIO_PERFORMANCE_MODE_LOW_LATENCY`, `AAUDIO_SHARING_MODE_EXCLUSIVE` (when supported), `AAUDIO_INPUT_PRESET_UNPROCESSED`, and device-native sample rate.
+2. **Redundant Same-Thread Ring Copy & Unbound Input Device**: Eliminated redundant same-thread `PreAllocatedAudioRingBuffer` write/read copy inside the Java fallback loop and enforced `audioRecord.setPreferredDevice(...)` alongside `audioTrack.setPreferredDevice(...)`.
+3. **Zero-Allocation Callback Architecture**: Offloaded Kotlin `StateFlow` telemetry updates and FFT analysis to a separate 10 Hz observer thread draining a lock-free C++ `SpscRingBuffer` so real-time AAudio callbacks execute strictly on preallocated buffers with zero heap allocations.
+4. **Frame-Aligned Latency Math & Diagnostics**: Replaced flawed timestamp-age addition with frame-position queue depth math (`framesWritten - outPos` / `streamGetTimestamp`) plus deterministic 24 ms chirp cross-correlation probe, XRun burst auto-tuning, callback avg/max µs timing, and route-change counting.
+5. **Narrowband ANC vs True FxLMS Separation**:
+   - Implemented `NarrowbandAncController` using 1024-pt Radix-2 FFT peak detection, tonal prominence threshold (`>= 8.0 dB` above local floor), drift stability tracking, 2nd harmonic tracking, quadrature I/Q LMS synthesis, and strict broadband noise rejection.
+   - Implemented `FxLmsResearchEngine` with separate Reference `x(n)` and Error `e(n)` channels, FIR secondary-path model `S_hat(z)` (offline/online NLMS identification), filtered reference `x'(n)`, leaky NLMS control weights `W(z)`, and watchdog resets — strictly gated OFF when dual external mics are absent.
+6. **6-Tier Hardware Compatibility Gate**: Classifies endpoints into Tiers 1–6 and separates compatibility logic for Analog Wired, USB-C, USB DAC/Interface, and Bluetooth (explicitly documenting why Bluetooth cannot perform external real-time ANC).
