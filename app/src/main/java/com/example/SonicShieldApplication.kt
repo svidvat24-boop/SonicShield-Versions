@@ -62,6 +62,5 @@ class SonicShieldApplication : Application() {
     playBillingManager.startConnectionAndSync()
 
     rewardedAdManager = RewardedAdManager(this, entitlementManager)
-    rewardedAdManager.initializeIfEligible()
   }
 }

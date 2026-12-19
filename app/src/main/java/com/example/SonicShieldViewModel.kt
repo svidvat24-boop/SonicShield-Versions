@@ -220,7 +220,7 @@ class SonicShieldViewModel(application: Application) : AndroidViewModel(applicat
   fun onAppResumed() {
     entitlementManager.refreshExpiration()
     billingManager.startConnectionAndSync()
-    rewardedAdManager.initializeIfEligible()
+    rewardedAdManager.clearIfAdsRemoved()
   }
 
   fun refreshPermissionsAndDevices() {

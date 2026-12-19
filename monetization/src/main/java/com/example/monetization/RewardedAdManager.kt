@@ -40,25 +40,40 @@ class RewardedAdManager(
   val uiState: StateFlow<RewardedAdUiState> = _uiState.asStateFlow()
 
   @Volatile private var sdkInitialized = false
+  @Volatile private var sdkInitializing = false
   @Volatile private var rewardedAd: RewardedAd? = null
 
-  fun initializeIfEligible() {
+  fun clearIfAdsRemoved() {
     if (entitlementManager.snapshot.value.adsRemoved) {
       rewardedAd = null
       _uiState.value = RewardedAdUiState(AdLoadStatus.IDLE, null)
+    }
+  }
+
+  fun initializeIfEligible() {
+    if (entitlementManager.snapshot.value.adsRemoved) {
+      clearIfAdsRemoved()
       return
     }
-    if (sdkInitialized) return
+    if (sdkInitialized) {
+      loadRewardedAd()
+      return
+    }
+    if (sdkInitializing) return
+    sdkInitializing = true
+    _uiState.value = RewardedAdUiState(AdLoadStatus.LOADING, "Preparing rewarded preview...")
     scope.launch {
       runCatching {
         MobileAds.initialize(
           appContext,
           InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build(),
         ) {
+          sdkInitializing = false
           sdkInitialized = true
           loadRewardedAd()
         }
       }.onFailure { err ->
+        sdkInitializing = false
         Log.w(TAG, "MobileAds initialization skipped/unavailable", err)
         _uiState.value =
           RewardedAdUiState(
@@ -71,8 +86,11 @@ class RewardedAdManager(
 
   fun loadRewardedAd() {
     if (entitlementManager.snapshot.value.adsRemoved) {
-      rewardedAd = null
-      _uiState.value = RewardedAdUiState(AdLoadStatus.IDLE, null)
+      clearIfAdsRemoved()
+      return
+    }
+    if (!sdkInitialized) {
+      initializeIfEligible()
       return
     }
     if (_uiState.value.status == AdLoadStatus.LOADING || rewardedAd != null) return
